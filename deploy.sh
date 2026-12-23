@@ -23,6 +23,19 @@ git reset --hard "origin/$BRANCH"
 echo "==> Installing dependencies (incl. devDeps for prisma/tsx/next build)"
 npm ci --no-audit --no-fund
 
+# npm 10 installs the musl build of every native package beside the glibc one:
+# the lockfile carries no `libc` field (npm 10 strips it whenever it rewrites
+# the lock), so `npm ci` filters on os/cpu alone. On this glibc box the musl
+# copies are never loaded — 172 MB of a 1.1 GB node_modules, 137 MB of it a
+# second Next SWC compiler. Only on glibc, and only directories the packages
+# themselves name as musl builds.
+if getconf GNU_LIBC_VERSION >/dev/null 2>&1; then
+  echo "==> Dropping musl builds of native packages"
+  find node_modules -type d -path '*node_modules/@*/*' \
+    \( -name '*-musl' -o -name '*-musleabihf' -o -name '*-linuxmusl-*' \) \
+    -prune -exec rm -rf {} +
+fi
+
 echo "==> Applying DB migrations + idempotent question seed"
 npm run db:deploy   # prisma migrate deploy && prisma db seed (never wipes results)
 
